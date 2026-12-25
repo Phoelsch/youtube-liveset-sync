@@ -1,0 +1,23 @@
+output_dir: data/livesets     # fertige Dateien: audio/<Kanal>/ und video/<Kanal>/
+state_dir: data/state         # Datenbank
+# tmp_dir: ...                # Zwischenspeicher, sonst <state_dir>/tmp
+# Im Container kommen diese Pfade aus Umgebungsvariablen (siehe Dockerfile).
+
+run_at: "03:00"               # täglicher Lauf
+max_downloads_per_run: 10     # der Rest folgt beim nächsten Lauf
+sleep_seconds: 15             # Pause zwischen Downloads
+min_free_gb: 20               # darunter wird nichts mehr geladen
+max_attempts: 5               # so oft wird ein fehlerhaftes Video versucht
+
+defaults:                     # Vorgaben für neue Kanäle
+  format: both                # audio | video | both
+  min_minutes: 20             # kürzere Videos sind keine Livesets
+  max_height: 1080
+  since: 2026-01-01           # ältere Videos ignorieren
+  scan_limit: 200             # so viele neueste Videos je Kanal prüfen
+  include: []                 # Titel muss eines davon enthalten (leer = alle)
+  exclude: [aftermovie, podcast, interview, trailer]
+
+# Nur für den allerersten Start. Danach werden Kanäle in der Oberfläche verwaltet.
+channels:
+  - url: https://www.youtube.com/@intentsfestival

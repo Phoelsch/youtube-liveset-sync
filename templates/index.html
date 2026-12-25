@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liveset-Sync</title>
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#f4f5f7, #14161a); --card: light-dark(#fff, #1e2127);
+  --fg: light-dark(#1c1f24, #e8eaed); --muted: light-dark(#626975, #9aa1ac);
+  --line: light-dark(#dfe2e7, #333842); --accent: light-dark(#0b6e63, #4cc9b8);
+  --on-accent: light-dark(#fff, #0d1f1c); --bad: light-dark(#b3261e, #ff8f85); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+h1 { font-size: 22px; margin: 0; } h2 { font-size: 16px; margin: 0; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-top: 16px; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.facts b { display: block; font-size: 17px; }
+.muted { color: var(--muted); font-size: 13px; } .bad { color: var(--bad); }
+.row { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
+.row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.row .side { flex: none; display: flex; gap: 8px; align-items: center; text-align: right; }
+a { color: inherit; text-decoration-color: var(--line); } a:hover { text-decoration-color: currentColor; }
+button { font: inherit; padding: 7px 14px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+progress { width: 100%; height: 10px; accent-color: var(--accent); margin: 10px 0 4px; }
+form { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-top: 14px; }
+.add { display: flex; gap: 8px; } .add input { flex: 1; min-width: 0; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 10px; }
+label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+input, select { font: inherit; width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--fg); }
+summary { cursor: pointer; color: var(--muted); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Liveset-Sync</h1>
+    <div><button id="cancel" hidden>Abbrechen</button> <button id="run" class="main">Jetzt prüfen</button></div>
+  </header>
+  <p id="offline" class="bad" role="alert" hidden>Keine Verbindung zum Server.</p>
+
+  <section>
+    <div class="facts">
+      <div><span class="muted">Letzter Lauf</span><b id="last"></b><span id="lastinfo" class="muted"></span></div>
+      <div><span class="muted">Nächster Lauf</span><b id="next"></b></div>
+      <div><span class="muted">Freier Speicher</span><b id="free"></b></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Aktueller Download</h2>
+    <p id="idle" class="muted">Gerade läuft nichts.</p>
+    <div id="active" hidden>
+      <div id="ctitle" style="margin-top:8px;overflow-wrap:anywhere"></div>
+      <progress id="bar" max="1" aria-label="Fortschritt"></progress>
+      <div id="cinfo" class="muted"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 style="margin-bottom:8px">Kanäle</h2>
+    <div id="channels"></div>
+    <form id="add">
+      <div class="add">
+        <input name="url" required aria-label="Kanaladresse" placeholder="@kanal oder https://www.youtube.com/@kanal">
+        <button class="main" id="addbtn">Hinzufügen</button>
+      </div>
+      <details>
+        <summary>Optionen</summary>
+        <div class="opts">
+          <label>Format<select name="format">
+            {% for value, text in [("both", "Audio und Video"), ("audio", "Nur Audio"), ("video", "Nur Video")] %}
+            <option value="{{ value }}" {{ "selected" if value == defaults.format }}>{{ text }}</option>{% endfor %}
+          </select></label>
+          <label>Laden ab<input type="date" name="since" value="{{ defaults.since }}"></label>
+          <label>Mindestlänge (Minuten)<input type="number" min="0" name="min_minutes" value="{{ defaults.min_minutes }}"></label>
+          <label>Titel muss enthalten (eins davon)<input name="include" value="{{ defaults.include | join(', ') }}" placeholder="z. B. live, set"></label>
+          <label>Titel darf nicht enthalten<input name="exclude" value="{{ defaults.exclude | join(', ') }}"></label>
+        </div>
+      </details>
+      <div id="msg" class="bad" role="alert"></div>
+    </form>
+  </section>
+
+  <section id="errbox" hidden>
+    <div class="head"><h2>Fehlgeschlagen</h2><button id="retry">Zähler zurücksetzen</button></div>
+    <div id="errors"></div>
+  </section>
+
+  <section>
+    <h2 style="margin-bottom:8px">Zuletzt heruntergeladen</h2>
+    <div id="videos"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const FORMATS = {both: "Audio + Video", audio: "Audio", video: "Video"};
+// Texte kommen von YouTube: nur als Text einsetzen, nie als HTML
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+const when = s => new Date(s.replace(" ", "T")).toLocaleString("de-DE", {weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"});
+const day = s => s ? `${s.slice(6, 8)}.${s.slice(4, 6)}.${s.slice(0, 4)}` : "";
+const isoDay = s => day(s.replaceAll("-", ""));
+const size = b => b == null ? "–" : b >= 1e9 ? (b / 1e9).toLocaleString("de-DE", {maximumFractionDigits: 1}) + " GB" : Math.round(b / 1e6) + " MB";
+const watch = v => el("a", {href: "https://www.youtube.com/watch?v=" + v.id, target: "_blank", rel: "noopener", textContent: v.title || v.id});
+
+async function api(method, path, body = {}) {
+  const r = await fetch(path, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Fehler " + r.status);
+  refresh();
+}
+const seen = {};
+function list(id, data, empty, row) {   // nur bei Änderungen neu zeichnen
+  const key = JSON.stringify(data);
+  if (seen[id] === key) return;
+  seen[id] = key;
+  $(id).replaceChildren(...(data.length ? data.map(row) : [el("p", {className: "muted", textContent: empty})]));
+}
+function render(s) {
+  const r = s.last_run, c = s.current;
+  $("last").textContent = r ? when(r.finished_at) : "Noch keiner";
+  $("lastinfo").textContent = r ? `${r.downloaded} geladen, ${r.errors} Fehler` + (r.note ? `. ${r.note}` : "") : "";
+  $("next").textContent = when(s.next_run);
+  $("free").textContent = size(s.free);
+  $("run").disabled = !!c; $("cancel").hidden = !c;
+  $("idle").hidden = !!c; $("active").hidden = !c;
+  if (c) {
+    $("ctitle").textContent = c.title || "";
+    if (c.done && c.total) $("bar").value = Math.min(1, c.done / c.total); else $("bar").removeAttribute("value");
+    const p = [c.phase];
+    if (c.done) p.push(`${size(c.done)} von ${size(c.total)}`);
+    if (c.speed) p.push((c.speed / 1e6).toLocaleString("de-DE", {maximumFractionDigits: 1}) + " MB/s");
+    if (c.eta != null) p.push(c.eta < 60 ? "unter 1 Min." : `noch ca. ${Math.round(c.eta / 60)} Min.`);
+    $("cinfo").textContent = p.join(" · ");
+  }
+  list("channels", s.channels, "Noch keine Kanäle.", ch => el("div", {className: "row"},
+    el("div", {}, el("a", {href: ch.url, target: "_blank", rel: "noopener", textContent: ch.name || ch.url}),
+      el("div", {className: "muted", textContent: [ch.enabled ? null : "Pausiert", FORMATS[ch.format], `ab ${isoDay(ch.since)}`,
+        `mind. ${ch.min_minutes} Min.`, ch.last_checked ? `geprüft ${when(ch.last_checked)}` : "noch nicht geprüft"].filter(Boolean).join(" · ")}),
+      ch.error ? el("div", {className: "bad", textContent: ch.error}) : ""),
+    el("div", {className: "side"},
+      el("button", {textContent: ch.enabled ? "Pausieren" : "Aktivieren", onclick: () => act("PATCH", "/api/channels/" + ch.id, {enabled: !ch.enabled})}),
+      el("button", {textContent: "Entfernen", onclick: () => confirm(`„${ch.name || ch.url}“ entfernen? Geladene Dateien bleiben erhalten.`) && act("DELETE", "/api/channels/" + ch.id)}))));
+  list("videos", s.videos, "Noch nichts heruntergeladen.", v => el("div", {className: "row"},
+    el("div", {}, watch(v), el("div", {className: "muted", textContent: `${v.channel} · veröffentlicht ${day(v.upload_date)}`})),
+    el("div", {className: "side muted"}, el("div", {}, el("div", {textContent: when(v.downloaded_at)}), size(v.bytes)))));
+  $("errbox").hidden = !s.errors.length;
+  list("errors", s.errors, "", v => el("div", {className: "row"}, el("div", {}, watch(v),
+    el("div", {className: "bad", textContent: v.error}),
+    el("div", {className: "muted", textContent: v.attempts >= s.max_attempts ? "Aufgegeben" : `Versuch ${v.attempts} von ${s.max_attempts}, nächster beim nächsten Lauf`}))));
+}
+async function refresh() {
+  try { const r = await fetch("/api/state"); if (!r.ok) throw 0; render(await r.json()); $("offline").hidden = true; }
+  catch { $("offline").hidden = false; }
+}
+const act = (...a) => api(...a).catch(e => alert(e.message));
+$("run").onclick = () => act("POST", "/api/run");
+$("cancel").onclick = () => act("POST", "/api/cancel");
+$("retry").onclick = () => act("POST", "/api/retry");
+$("add").onsubmit = async e => {
+  e.preventDefault();
+  const form = e.target;
+  $("msg").textContent = ""; $("addbtn").disabled = true; $("addbtn").textContent = "Prüfe …";
+  try { await api("POST", "/api/channels", Object.fromEntries(new FormData(form))); form.reset(); }
+  catch (err) { $("msg").textContent = err.message; }
+  $("addbtn").disabled = false; $("addbtn").textContent = "Hinzufügen";
+};
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>

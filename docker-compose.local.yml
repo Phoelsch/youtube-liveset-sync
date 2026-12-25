@@ -1,0 +1,14 @@
+# Zum Testen am PC, alles landet in ./data:
+#   docker compose -f docker-compose.local.yml up -d --build
+name: liveset-sync-local
+services:
+  liveset-sync:
+    build: .
+    init: true
+    ports: ["127.0.0.1:8095:8095"]
+    environment:
+      TZ: Europe/Berlin
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./data/state:/state
+      - ./data/livesets:/media/livesets

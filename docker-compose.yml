@@ -1,0 +1,26 @@
+name: liveset-sync
+# Raspberry Pi: Dateien liegen auf dem NAS, die Datenbank auf dem Pi.
+# Zugangsdaten stehen in .env (Vorlage: .env.example).
+services:
+  liveset-sync:
+    build: .
+    container_name: liveset-sync
+    init: true
+    restart: unless-stopped
+    ports: ["8095:8095"]
+    environment:
+      TZ: Europe/Berlin
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - state:/state
+      - nas:/media/livesets
+
+volumes:
+  state:
+  # Docker bindet die Freigabe selbst ein. Ist das NAS beim Start aus, startet der
+  # Container nicht, statt unbemerkt die SD-Karte vollzuschreiben.
+  nas:
+    driver_opts:
+      type: cifs
+      device: //${NAS_HOST:?}/${NAS_SHARE:?}
+      o: addr=${NAS_HOST},username=${NAS_USER:?},password=${NAS_PASSWORD:?},vers=${NAS_SMB_VERSION:-3.0},uid=1000,gid=1000,iocharset=utf8
